@@ -1,0 +1,820 @@
+<script setup>
+import { reactive, computed, ref, watch } from 'vue'
+import { computeScore } from '../scoring.js'
+import {
+  BONUS_CATEGORIES,
+  freshBonus,
+  bonusTotal,
+  bonusLines,
+  LOOT_POINTS,
+  MAX_LOOT_EVENTS,
+} from '../bonuses.js'
+
+const props = defineProps({
+  players: { type: Array, required: true },
+  round: { type: Number, required: true },
+  roundIndex: { type: Number, required: true },
+  numRounds: { type: Number, required: true },
+  usePiratePowers: { type: Boolean, default: false },
+  draft: { type: Object, default: null },
+})
+
+const emit = defineEmits(['submit', 'back', 'update:draft'])
+
+const PASCAL_OPTIONS = [0, 10, 20]
+
+function freshEntries() {
+  return props.players.map(() => ({
+    bid: 0,
+    won: 0,
+    bonus: freshBonus(),
+    pascalBonus: 0,
+  }))
+}
+
+const entries = reactive(freshEntries())
+const lootEvents = reactive([])
+const activeBonusPlayer = ref(null)
+const krakenCancelled = ref(0)
+const bidsLocked = ref(false)
+
+function hydrateFrom(draftObj) {
+  if (!draftObj || draftObj.roundIndex !== props.roundIndex) return false
+  entries.splice(0, entries.length, ...draftObj.entries)
+  lootEvents.splice(0, lootEvents.length, ...draftObj.lootEvents)
+  krakenCancelled.value = draftObj.krakenCancelled
+  bidsLocked.value = draftObj.bidsLocked
+  return true
+}
+
+hydrateFrom(props.draft)
+
+watch(
+  [entries, lootEvents, krakenCancelled, bidsLocked],
+  () => {
+    emit('update:draft', {
+      roundIndex: props.roundIndex,
+      entries: JSON.parse(JSON.stringify(entries)),
+      lootEvents: JSON.parse(JSON.stringify(lootEvents)),
+      krakenCancelled: krakenCancelled.value,
+      bidsLocked: bidsLocked.value,
+    })
+  },
+  { deep: true }
+)
+
+const bidsValid = computed(() =>
+  entries.every(
+    (e) => e.bid !== null && e.bid !== '' && Number(e.bid) >= 0 && Number(e.bid) <= props.round
+  )
+)
+
+function lockBids() {
+  if (!bidsValid.value) return
+  bidsLocked.value = true
+}
+
+function unlockBids() {
+  bidsLocked.value = false
+}
+
+function headerBack() {
+  if (bidsLocked.value) {
+    unlockBids()
+  } else {
+    emit('back')
+  }
+}
+
+function adjustKraken(delta) {
+  krakenCancelled.value = Math.max(
+    0,
+    Math.min(props.round, krakenCancelled.value + delta)
+  )
+}
+
+function toggleBonus(i) {
+  activeBonusPlayer.value = activeBonusPlayer.value === i ? null : i
+}
+
+function closeBonus() {
+  activeBonusPlayer.value = null
+}
+
+function adjustBonus(i, key, delta, max) {
+  const next = (entries[i].bonus[key] || 0) + delta
+  entries[i].bonus[key] = Math.max(0, Math.min(max, next))
+}
+
+function addLootEvent(pirateIndex) {
+  if (lootEvents.length >= MAX_LOOT_EVENTS) return
+  lootEvents.push({ pirate: pirateIndex, lootPlayer: null })
+}
+
+function removeLootEvent(i) {
+  lootEvents.splice(i, 1)
+}
+
+function lootIndexesFor(pirateIndex) {
+  return lootEvents.reduce((acc, ev, idx) => {
+    if (ev.pirate === pirateIndex) acc.push(idx)
+    return acc
+  }, [])
+}
+
+function lootBonusFor(playerIndex) {
+  return (
+    lootEvents.filter(
+      (ev) => ev.pirate === playerIndex || ev.lootPlayer === playerIndex
+    ).length * LOOT_POINTS
+  )
+}
+
+watch(
+  () => props.roundIndex,
+  () => {
+    activeBonusPlayer.value = null
+    if (hydrateFrom(props.draft)) return
+    entries.splice(0, entries.length, ...freshEntries())
+    lootEvents.splice(0, lootEvents.length)
+    krakenCancelled.value = 0
+    bidsLocked.value = false
+  }
+)
+
+const requiredWon = computed(() => props.round - krakenCancelled.value)
+
+function totalBonusFor(i) {
+  return (
+    bonusTotal(entries[i].bonus) + lootBonusFor(i) + (entries[i].pascalBonus || 0)
+  )
+}
+
+function bonusLinesFor(i) {
+  const lines = bonusLines(entries[i].bonus)
+  if (entries[i].pascalBonus) {
+    lines.push({
+      label: 'Pascal le Flambeur',
+      count: 1,
+      points: entries[i].pascalBonus,
+    })
+  }
+  lootEvents.forEach((ev) => {
+    if (ev.pirate === i) {
+      lines.push({
+        label: 'Carte Butin (pli gagné)',
+        count: 1,
+        points: LOOT_POINTS,
+      })
+    }
+    if (ev.lootPlayer === i) {
+      lines.push({
+        label: 'Carte Butin (posée)',
+        count: 1,
+        points: LOOT_POINTS,
+      })
+    }
+  })
+  return lines
+}
+
+function preview(i) {
+  const e = entries[i]
+  if (e.bid === null || e.won === null) return null
+  return computeScore(props.round, e.bid, e.won, totalBonusFor(i))
+}
+
+const wonTotal = computed(() =>
+  entries.reduce((sum, e) => sum + (Number(e.won) || 0), 0)
+)
+
+const allFilled = computed(() =>
+  entries.every(
+    (e) =>
+      e.bid !== null &&
+      e.bid !== '' &&
+      e.won !== null &&
+      e.won !== '' &&
+      Number(e.bid) >= 0 &&
+      Number(e.bid) <= props.round &&
+      Number(e.won) >= 0 &&
+      Number(e.won) <= props.round
+  )
+)
+
+const lootEventsValid = computed(() =>
+  lootEvents.every(
+    (ev) =>
+      ev.pirate !== null && ev.lootPlayer !== null && ev.pirate !== ev.lootPlayer
+  )
+)
+
+function canSubmit() {
+  return (
+    allFilled.value &&
+    wonTotal.value === requiredWon.value &&
+    lootEventsValid.value
+  )
+}
+
+function submit() {
+  if (!canSubmit()) return
+  const scores = entries.map((e, i) => ({
+    score: computeScore(props.round, Number(e.bid), Number(e.won), totalBonusFor(i)),
+    bid: Number(e.bid),
+    won: Number(e.won),
+    bonusTotal: totalBonusFor(i),
+    bonusLines: bonusLinesFor(i),
+  }))
+  const raw = {
+    entries: JSON.parse(JSON.stringify(entries)),
+    lootEvents: JSON.parse(JSON.stringify(lootEvents)),
+    krakenCancelled: krakenCancelled.value,
+  }
+  emit('submit', scores, raw)
+}
+</script>
+
+<template>
+  <div class="round-entry">
+    <div class="header">
+      <button class="icon-btn" @click="headerBack" title="Retour">←</button>
+      <h2>Manche {{ roundIndex }} / {{ numRounds }}</h2>
+      <span class="cards">🂠 {{ round }} carte{{ round > 1 ? 's' : '' }}</span>
+    </div>
+
+    <div class="step-indicator">
+      <span :class="{ active: !bidsLocked }">1. Annonces</span>
+      <span class="step-sep">→</span>
+      <span :class="{ active: bidsLocked }">2. Résultats</span>
+    </div>
+
+    <template v-if="!bidsLocked">
+      <div class="entries">
+        <div v-for="(p, i) in players" :key="p" class="entry-card">
+          <div class="entry-name">{{ p }}</div>
+          <label class="bid-only">
+            Annonce
+            <input
+              v-model.number="entries[i].bid"
+              type="number"
+              min="0"
+              :max="round"
+              inputmode="numeric"
+            />
+          </label>
+        </div>
+      </div>
+
+      <button
+        class="primary"
+        :disabled="!bidsValid"
+        @click="lockBids"
+      >
+        Valider les annonces
+      </button>
+    </template>
+
+    <template v-else>
+      <div class="kraken-row">
+        <span class="kraken-label"
+          >🐙 Plis annulés par le Kraken
+          <em>(personne ne les remporte)</em></span
+        >
+        <div class="stepper">
+          <button
+            type="button"
+            @click="adjustKraken(-1)"
+            :disabled="krakenCancelled === 0"
+          >
+            −
+          </button>
+          <span class="stepper-value">{{ krakenCancelled }}</span>
+          <button
+            type="button"
+            @click="adjustKraken(1)"
+            :disabled="krakenCancelled === round"
+          >
+            +
+          </button>
+        </div>
+      </div>
+
+      <div class="entries">
+        <div v-for="(p, i) in players" :key="p" class="entry-card">
+          <div class="entry-name">{{ p }}</div>
+          <div class="fields">
+            <div class="bid-locked">
+              <span class="bid-locked-label">Annonce</span>
+              <span class="bid-locked-value">{{ entries[i].bid }}</span>
+            </div>
+            <label>
+              Plis remportés
+              <input
+                v-model.number="entries[i].won"
+                type="number"
+                min="0"
+                :max="round"
+                inputmode="numeric"
+              />
+            </label>
+          </div>
+
+          <div
+            v-if="preview(i) !== null"
+            class="score-preview"
+            :class="{ negative: preview(i) < 0, positive: preview(i) > 0 }"
+          >
+            {{ preview(i) > 0 ? '+' : '' }}{{ preview(i) }}
+          </div>
+
+          <button
+            type="button"
+            class="bonus-toggle"
+            :class="{ active: activeBonusPlayer === i }"
+            @click="toggleBonus(i)"
+          >
+            🎁 Bonus{{
+              totalBonusFor(i)
+                ? ` (${totalBonusFor(i) > 0 ? '+' : ''}${totalBonusFor(i)})`
+                : ''
+            }}
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <div
+      v-if="activeBonusPlayer !== null"
+      class="bonus-overlay"
+      @click="closeBonus"
+    ></div>
+
+    <aside class="bonus-drawer" :class="{ open: activeBonusPlayer !== null }">
+      <template v-if="activeBonusPlayer !== null">
+        <div class="drawer-header">
+          <span class="drawer-title">🎁 Bonus — {{ players[activeBonusPlayer] }}</span>
+          <button type="button" class="icon-btn" @click="closeBonus" title="Fermer">✕</button>
+        </div>
+
+        <div class="bonus-panel">
+          <div v-for="cat in BONUS_CATEGORIES" :key="cat.key" class="bonus-row">
+            <span class="bonus-label"
+              >{{ cat.label }}
+              <em>({{ cat.points > 0 ? '+' : '' }}{{ cat.points }})</em></span
+            >
+            <div class="stepper">
+              <button
+                type="button"
+                @click="adjustBonus(activeBonusPlayer, cat.key, -1, cat.max)"
+                :disabled="entries[activeBonusPlayer].bonus[cat.key] === 0"
+              >
+                −
+              </button>
+              <span class="stepper-value">{{ entries[activeBonusPlayer].bonus[cat.key] }}</span>
+              <button
+                type="button"
+                @click="adjustBonus(activeBonusPlayer, cat.key, 1, cat.max)"
+                :disabled="entries[activeBonusPlayer].bonus[cat.key] === cat.max"
+              >
+                +
+              </button>
+            </div>
+          </div>
+          <div v-if="usePiratePowers" class="bonus-row pascal-row">
+            <span class="bonus-label">Pascal le Flambeur</span>
+            <div class="pascal-options">
+              <button
+                v-for="opt in PASCAL_OPTIONS"
+                :key="opt"
+                type="button"
+                class="pascal-btn"
+                :class="{ active: entries[activeBonusPlayer].pascalBonus === opt }"
+                @click="entries[activeBonusPlayer].pascalBonus = opt"
+              >
+                {{ opt }}
+              </button>
+            </div>
+          </div>
+          <div class="bonus-row loot-row">
+            <span class="bonus-label"
+              >Carte Butin (pli gagné par ce Pirate)
+              <em>(+{{ LOOT_POINTS }} chacune)</em></span
+            >
+            <button
+              type="button"
+              class="loot-add"
+              :disabled="lootEvents.length >= MAX_LOOT_EVENTS"
+              @click="addLootEvent(activeBonusPlayer)"
+            >
+              + Ajouter
+            </button>
+          </div>
+          <div
+            v-for="idx in lootIndexesFor(activeBonusPlayer)"
+            :key="idx"
+            class="loot-inline"
+          >
+            <select v-model="lootEvents[idx].lootPlayer">
+              <option :value="null" disabled>Joueur du Butin</option>
+              <option
+                v-for="(p, pi) in players"
+                :key="pi"
+                :value="pi"
+                :disabled="pi === activeBonusPlayer"
+              >
+                {{ p }}
+              </option>
+            </select>
+            <button
+              type="button"
+              class="icon-btn remove"
+              @click="removeLootEvent(idx)"
+              title="Retirer"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      </template>
+    </aside>
+
+    <template v-if="bidsLocked">
+      <p
+        v-if="lootEvents.some((ev) => ev.lootPlayer === null)"
+        class="error"
+      >
+        Choisis le joueur du Butin pour chaque carte Butin ajoutée.
+      </p>
+
+      <p v-if="allFilled && wonTotal !== requiredWon" class="error">
+        Le total des plis remportés ({{ wonTotal }}) doit être égal à
+        {{ requiredWon }}
+        <span v-if="krakenCancelled"
+          >({{ round }} cartes − {{ krakenCancelled }} annulé{{
+            krakenCancelled > 1 ? 's' : ''
+          }}
+          par le Kraken)</span
+        >
+        <span v-else>, le nombre de cartes distribuées</span>.
+      </p>
+
+      <button class="primary" :disabled="!canSubmit()" @click="submit">
+        Valider la manche
+      </button>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.round-entry {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 2.5rem;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.header h2 {
+  flex: 1;
+  text-align: center;
+  margin: 0;
+}
+
+.icon-btn {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 1.2rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: 8px;
+}
+
+.icon-btn:hover {
+  background: var(--hover);
+}
+
+.cards {
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.step-indicator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 1rem;
+}
+
+.step-indicator .active {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.step-sep {
+  color: var(--muted);
+}
+
+.bid-only {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.75rem;
+  color: var(--muted);
+  gap: 0.25rem;
+}
+
+.bid-only input {
+  width: 100%;
+  text-align: center;
+}
+
+.bid-locked {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.75rem;
+  color: var(--muted);
+  gap: 0.25rem;
+}
+
+.bid-locked-value {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+  padding: 0.5rem 0;
+}
+
+.kraken-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 1rem;
+}
+
+.kraken-label {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.kraken-label em {
+  display: block;
+  color: var(--muted);
+  font-style: normal;
+  font-size: 0.72rem;
+  margin-top: 0.1rem;
+}
+
+.entries {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.9rem;
+  margin-bottom: 1.5rem;
+}
+
+@media (min-width: 600px) {
+  .entries {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 860px) {
+  .entries {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.entry-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+  position: relative;
+}
+
+.entry-name {
+  font-weight: 600;
+  margin-bottom: 0.6rem;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.fields label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.75rem;
+  color: var(--muted);
+  gap: 0.25rem;
+}
+
+.fields input {
+  width: 100%;
+  text-align: center;
+}
+
+.score-preview {
+  position: absolute;
+  top: 0.9rem;
+  right: 1rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.score-preview.positive {
+  color: #16a34a;
+}
+
+.score-preview.negative {
+  color: #dc2626;
+}
+
+.bonus-toggle {
+  margin-top: 0.75rem;
+  width: 100%;
+  background: transparent;
+  border: 1px dashed var(--border);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 0.4rem 0.6rem;
+}
+
+.bonus-toggle.active {
+  border-style: solid;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.bonus-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 40;
+}
+
+.bonus-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  height: 100vh;
+  width: min(360px, 92vw);
+  background: var(--card);
+  border-left: 1px solid var(--border);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.15);
+  transform: translateX(100%);
+  transition: transform 0.2s ease;
+  z-index: 50;
+  overflow-y: auto;
+  padding: 1rem;
+}
+
+.bonus-drawer.open {
+  transform: translateX(0);
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.drawer-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.bonus-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.bonus-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.bonus-label {
+  font-size: 0.78rem;
+  color: var(--text);
+}
+
+.bonus-label em {
+  color: var(--muted);
+  font-style: normal;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.stepper button {
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.stepper button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.stepper-value {
+  min-width: 1.2rem;
+  text-align: center;
+  font-weight: 600;
+}
+
+.pascal-options {
+  display: flex;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+.pascal-btn {
+  min-width: 2.2rem;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.pascal-btn.active {
+  background: var(--accent);
+  color: white;
+  border-color: var(--accent);
+}
+
+.loot-add {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--accent);
+  font-size: 0.75rem;
+  padding: 0.3rem 0.5rem;
+  flex-shrink: 0;
+}
+
+.loot-add:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.loot-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: -0.2rem 0 0.2rem;
+}
+
+.loot-inline select {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+.error {
+  color: #dc2626;
+  font-size: 0.85rem;
+  margin: 0 0 0.75rem;
+}
+
+.primary {
+  width: 100%;
+}
+
+.primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+</style>

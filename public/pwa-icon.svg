@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#7e14ff"/>
+
+  <!-- crossbones -->
+  <g stroke="#ffffff" stroke-linecap="round">
+    <rect x="120" y="340" width="272" height="34" rx="17" transform="rotate(35 256 357)"/>
+    <rect x="120" y="340" width="272" height="34" rx="17" transform="rotate(-35 256 357)"/>
+    <circle cx="130" cy="330" r="16" fill="#ffffff"/>
+    <circle cx="382" cy="330" r="16" fill="#ffffff"/>
+    <circle cx="130" cy="384" r="16" fill="#ffffff"/>
+    <circle cx="382" cy="384" r="16" fill="#ffffff"/>
+  </g>
+
+  <!-- skull -->
+  <g fill="#ffffff">
+    <path d="M256 96c-79 0-138 58-138 132 0 52 27 88 54 112v46c0 12 10 22 22 22h16v-40h20v40h52v-40h20v40h16c12 0 22-10 22-22v-46c27-24 54-60 54-112 0-74-59-132-138-132z"/>
+  </g>
+
+  <!-- eyes -->
+  <g fill="#7e14ff">
+    <ellipse cx="208" cy="228" rx="30" ry="38"/>
+    <ellipse cx="304" cy="228" rx="30" ry="38"/>
+  </g>
+
+  <!-- nose -->
+  <path d="M256 262 l-20 34 h40 z" fill="#7e14ff"/>
+
+  <!-- teeth -->
+  <g fill="#7e14ff">
+    <rect x="206" y="318" width="18" height="26"/>
+    <rect x="236" y="318" width="18" height="26"/>
+    <rect x="266" y="318" width="18" height="26"/>
+    <rect x="296" y="318" width="18" height="26"/>
+  </g>
+</svg>
