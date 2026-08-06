@@ -535,6 +535,7 @@ function submit() {
 .bid-only input {
   width: 100%;
   text-align: center;
+  font-size: 1rem;
 }
 
 .bid-locked {
@@ -626,6 +627,7 @@ function submit() {
 .fields input {
   width: 100%;
   text-align: center;
+  font-size: 1rem;
 }
 
 .score-preview {
@@ -807,7 +809,7 @@ function submit() {
 .loot-inline select {
   flex: 1;
   min-width: 0;
-  font-size: 0.85rem;
+  font-size: 1rem;
 }
 
 .error {
