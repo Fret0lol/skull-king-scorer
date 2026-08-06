@@ -258,6 +258,13 @@ function newGame() {
   transform: translateX(0);
 }
 
+@media (max-width: 768px) {
+  .scores-drawer {
+    width: 100vw;
+    border-left: none;
+  }
+}
+
 .drawer-header {
   display: flex;
   align-items: center;

@@ -210,11 +210,7 @@ const lootEventsValid = computed(() =>
 )
 
 function canSubmit() {
-  return (
-    allFilled.value &&
-    wonTotal.value === requiredWon.value &&
-    lootEventsValid.value
-  )
+  return allFilled.value && lootEventsValid.value
 }
 
 function submit() {
@@ -276,30 +272,6 @@ function submit() {
     </template>
 
     <template v-else>
-      <div class="kraken-row">
-        <span class="kraken-label"
-          >🐙 Plis annulés par le Kraken
-          <em>(personne ne les remporte)</em></span
-        >
-        <div class="stepper">
-          <button
-            type="button"
-            @click="adjustKraken(-1)"
-            :disabled="krakenCancelled === 0"
-          >
-            −
-          </button>
-          <span class="stepper-value">{{ krakenCancelled }}</span>
-          <button
-            type="button"
-            @click="adjustKraken(1)"
-            :disabled="krakenCancelled === round"
-          >
-            +
-          </button>
-        </div>
-      </div>
-
       <div class="entries">
         <div v-for="(p, i) in players" :key="p" class="entry-card">
           <div class="entry-name">{{ p }}</div>
@@ -339,6 +311,30 @@ function submit() {
                 ? ` (${totalBonusFor(i) > 0 ? '+' : ''}${totalBonusFor(i)})`
                 : ''
             }}
+          </button>
+        </div>
+      </div>
+
+      <div class="kraken-row">
+        <span class="kraken-label"
+          >🐙 Plis annulés par le Kraken
+          <em>(personne ne les remporte)</em></span
+        >
+        <div class="stepper">
+          <button
+            type="button"
+            @click="adjustKraken(-1)"
+            :disabled="krakenCancelled === 0"
+          >
+            −
+          </button>
+          <span class="stepper-value">{{ krakenCancelled }}</span>
+          <button
+            type="button"
+            @click="adjustKraken(1)"
+            :disabled="krakenCancelled === round"
+          >
+            +
           </button>
         </div>
       </div>
@@ -447,17 +443,20 @@ function submit() {
         Choisis le joueur du Butin pour chaque carte Butin ajoutée.
       </p>
 
-      <p v-if="allFilled && wonTotal !== requiredWon" class="error">
-        Le total des plis remportés ({{ wonTotal }}) doit être égal à
-        {{ requiredWon }}
-        <span v-if="krakenCancelled"
-          >({{ round }} cartes − {{ krakenCancelled }} annulé{{
-            krakenCancelled > 1 ? 's' : ''
-          }}
-          par le Kraken)</span
-        >
-        <span v-else>, le nombre de cartes distribuées</span>.
-      </p>
+      <div v-if="allFilled && wonTotal !== requiredWon" class="alert alert-warning">
+        <span class="alert-icon">⚠️</span>
+        <p>
+          Le total des plis remportés ({{ wonTotal }}) devrait être égal à
+          {{ requiredWon }}
+          <span v-if="krakenCancelled"
+            >({{ round }} cartes − {{ krakenCancelled }} annulé{{
+              krakenCancelled > 1 ? 's' : ''
+            }}
+            par le Kraken)</span
+          >
+          <span v-else>, le nombre de cartes distribuées</span>.
+        </p>
+      </div>
 
       <button class="primary" :disabled="!canSubmit()" @click="submit">
         Valider la manche
@@ -690,6 +689,14 @@ function submit() {
   transform: translateX(0);
 }
 
+@media (max-width: 768px) {
+  .bonus-drawer {
+    width: 100vw;
+    border-left: none;
+    padding: 1rem 1rem 2rem;
+  }
+}
+
 .drawer-header {
   display: flex;
   align-items: center;
@@ -807,6 +814,31 @@ function submit() {
   color: #dc2626;
   font-size: 0.85rem;
   margin: 0 0 0.75rem;
+}
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  border-radius: 10px;
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.alert p {
+  margin: 0;
+}
+
+.alert-icon {
+  flex-shrink: 0;
+  line-height: 1.3;
+}
+
+.alert-warning {
+  background: rgba(180, 83, 9, 0.12);
+  border: 1px solid rgba(180, 83, 9, 0.35);
+  color: #b45309;
 }
 
 .primary {

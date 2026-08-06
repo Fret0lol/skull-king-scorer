@@ -16,6 +16,12 @@ const maxTotal = computed(() =>
   totals.value.length ? Math.max(...totals.value) : null
 )
 
+const order = computed(() =>
+  props.players
+    .map((_, pi) => pi)
+    .sort((a, b) => totals.value[b] - totals.value[a])
+)
+
 function signed(n) {
   return `${n > 0 ? '+' : ''}${n}`
 }
@@ -52,22 +58,22 @@ function hideTooltip() {
       <thead>
         <tr>
           <th class="round-col">M.</th>
-          <th v-for="p in players" :key="p">{{ p }}</th>
+          <th v-for="pi in order" :key="pi">{{ players[pi] }}</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="(r, ri) in rounds" :key="ri">
           <td class="round-col">{{ ri + 1 }}</td>
           <td
-            v-for="(s, pi) in r"
+            v-for="pi in order"
             :key="pi"
             class="score-cell"
-            :class="{ negative: s.score < 0, positive: s.score > 0 }"
-            @mouseenter="showTooltip($event, s)"
+            :class="{ negative: r[pi].score < 0, positive: r[pi].score > 0 }"
+            @mouseenter="showTooltip($event, r[pi])"
             @mouseleave="hideTooltip"
           >
-            {{ s.score > 0 ? '+' : '' }}{{ s.score
-            }}<span v-if="s.bonusTotal" class="bonus-mark">*</span>
+            {{ r[pi].score > 0 ? '+' : '' }}{{ r[pi].score
+            }}<span v-if="r[pi].bonusTotal" class="bonus-mark">*</span>
           </td>
         </tr>
       </tbody>
@@ -75,11 +81,11 @@ function hideTooltip() {
         <tr>
           <td class="round-col">Σ</td>
           <td
-            v-for="(t, pi) in totals"
+            v-for="pi in order"
             :key="pi"
-            :class="{ leader: t === maxTotal }"
+            :class="{ leader: totals[pi] === maxTotal }"
           >
-            {{ t }}
+            {{ totals[pi] }}
           </td>
         </tr>
       </tfoot>
