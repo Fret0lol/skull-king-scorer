@@ -23,6 +23,10 @@ const props = defineProps({
 const emit = defineEmits(['submit', 'back', 'update:draft'])
 
 const PASCAL_OPTIONS = [0, 10, 20]
+const BASE_BONUS_CATEGORIES = BONUS_CATEGORIES.filter((c) => c.group === 'base')
+const EXTENSION_BONUS_CATEGORIES = BONUS_CATEGORIES.filter(
+  (c) => c.group === 'extension'
+)
 
 function freshEntries() {
   return props.players.map(() => ({
@@ -408,82 +412,127 @@ function submit() {
         </div>
 
         <div class="bonus-panel">
-          <div v-for="cat in BONUS_CATEGORIES" :key="cat.key" class="bonus-row">
-            <span class="bonus-label"
-              >{{ cat.label }}
-              <em>({{ cat.points > 0 ? '+' : '' }}{{ cat.points }})</em></span
+          <div class="bonus-section">
+            <div class="bonus-section-title">Jeu de base</div>
+
+            <div
+              v-for="cat in BASE_BONUS_CATEGORIES"
+              :key="cat.key"
+              class="bonus-row"
             >
-            <div class="stepper gold">
+              <span class="bonus-label"
+                >{{ cat.label }}
+                <em>({{ cat.points > 0 ? '+' : '' }}{{ cat.points }})</em></span
+              >
+              <div class="stepper gold">
+                <button
+                  type="button"
+                  @click="adjustBonus(activeBonusPlayer, cat.key, -1, cat.max)"
+                  :disabled="entries[activeBonusPlayer].bonus[cat.key] === 0"
+                >
+                  −
+                </button>
+                <span class="stepper-value">{{ entries[activeBonusPlayer].bonus[cat.key] }}</span>
+                <button
+                  type="button"
+                  @click="adjustBonus(activeBonusPlayer, cat.key, 1, cat.max)"
+                  :disabled="entries[activeBonusPlayer].bonus[cat.key] === cat.max"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div class="bonus-row loot-row">
+              <span class="bonus-label"
+                >Carte Butin (pli gagné par ce Pirate)
+                <em>(+{{ LOOT_POINTS }} chacune)</em></span
+              >
               <button
                 type="button"
-                @click="adjustBonus(activeBonusPlayer, cat.key, -1, cat.max)"
-                :disabled="entries[activeBonusPlayer].bonus[cat.key] === 0"
+                class="loot-add"
+                :disabled="lootEvents.length >= MAX_LOOT_EVENTS"
+                @click="addLootEvent(activeBonusPlayer)"
               >
-                −
+                + Ajouter
               </button>
-              <span class="stepper-value">{{ entries[activeBonusPlayer].bonus[cat.key] }}</span>
+            </div>
+            <div
+              v-for="idx in lootIndexesFor(activeBonusPlayer)"
+              :key="idx"
+              class="loot-inline"
+            >
+              <select v-model="lootEvents[idx].lootPlayer">
+                <option :value="null" disabled>Joueur du Butin</option>
+                <option
+                  v-for="(p, pi) in players"
+                  :key="pi"
+                  :value="pi"
+                  :disabled="pi === activeBonusPlayer"
+                >
+                  {{ p }}
+                </option>
+              </select>
               <button
                 type="button"
-                @click="adjustBonus(activeBonusPlayer, cat.key, 1, cat.max)"
-                :disabled="entries[activeBonusPlayer].bonus[cat.key] === cat.max"
+                class="icon-btn remove"
+                @click="removeLootEvent(idx)"
+                title="Retirer"
               >
-                +
+                ✕
               </button>
             </div>
           </div>
-          <div v-if="usePiratePowers" class="bonus-row pascal-row">
-            <span class="bonus-label">Pascal le Flambeur</span>
-            <div class="pascal-options">
-              <button
-                v-for="opt in PASCAL_OPTIONS"
-                :key="opt"
-                type="button"
-                class="pascal-btn"
-                :class="{ active: entries[activeBonusPlayer].pascalBonus === opt }"
-                @click="entries[activeBonusPlayer].pascalBonus = opt"
-              >
-                {{ opt }}
-              </button>
-            </div>
-          </div>
-          <div class="bonus-row loot-row">
-            <span class="bonus-label"
-              >Carte Butin (pli gagné par ce Pirate)
-              <em>(+{{ LOOT_POINTS }} chacune)</em></span
-            >
-            <button
-              type="button"
-              class="loot-add"
-              :disabled="lootEvents.length >= MAX_LOOT_EVENTS"
-              @click="addLootEvent(activeBonusPlayer)"
-            >
-              + Ajouter
-            </button>
-          </div>
+
           <div
-            v-for="idx in lootIndexesFor(activeBonusPlayer)"
-            :key="idx"
-            class="loot-inline"
+            v-if="EXTENSION_BONUS_CATEGORIES.length || usePiratePowers"
+            class="bonus-section"
           >
-            <select v-model="lootEvents[idx].lootPlayer">
-              <option :value="null" disabled>Joueur du Butin</option>
-              <option
-                v-for="(p, pi) in players"
-                :key="pi"
-                :value="pi"
-                :disabled="pi === activeBonusPlayer"
-              >
-                {{ p }}
-              </option>
-            </select>
-            <button
-              type="button"
-              class="icon-btn remove"
-              @click="removeLootEvent(idx)"
-              title="Retirer"
+            <div class="bonus-section-title">Extension</div>
+
+            <div
+              v-for="cat in EXTENSION_BONUS_CATEGORIES"
+              :key="cat.key"
+              class="bonus-row"
             >
-              ✕
-            </button>
+              <span class="bonus-label"
+                >{{ cat.label }}
+                <em>({{ cat.points > 0 ? '+' : '' }}{{ cat.points }})</em></span
+              >
+              <div class="stepper gold">
+                <button
+                  type="button"
+                  @click="adjustBonus(activeBonusPlayer, cat.key, -1, cat.max)"
+                  :disabled="entries[activeBonusPlayer].bonus[cat.key] === 0"
+                >
+                  −
+                </button>
+                <span class="stepper-value">{{ entries[activeBonusPlayer].bonus[cat.key] }}</span>
+                <button
+                  type="button"
+                  @click="adjustBonus(activeBonusPlayer, cat.key, 1, cat.max)"
+                  :disabled="entries[activeBonusPlayer].bonus[cat.key] === cat.max"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div v-if="usePiratePowers" class="bonus-row pascal-row">
+              <span class="bonus-label">Pascal le Flambeur</span>
+              <div class="pascal-options">
+                <button
+                  v-for="opt in PASCAL_OPTIONS"
+                  :key="opt"
+                  type="button"
+                  class="pascal-btn"
+                  :class="{ active: entries[activeBonusPlayer].pascalBonus === opt }"
+                  @click="entries[activeBonusPlayer].pascalBonus = opt"
+                >
+                  {{ opt }}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </template>
@@ -819,7 +868,23 @@ function submit() {
 .bonus-panel {
   display: flex;
   flex-direction: column;
+  gap: 1.25rem;
+}
+
+.bonus-section {
+  display: flex;
+  flex-direction: column;
   gap: 0.75rem;
+}
+
+.bonus-section-title {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.4rem;
 }
 
 .bonus-row {
