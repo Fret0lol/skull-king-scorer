@@ -49,11 +49,11 @@ function start() {
 
 <template>
   <div class="setup">
-    <h1>🏴‍☠️ Skull King</h1>
-    <p class="subtitle">Compteur de points</p>
+    <p class="subtitle">Comptage de points</p>
 
     <div class="players">
       <div v-for="(n, i) in names" :key="i" class="player-row">
+        <div class="seat">{{ i + 1 }}</div>
         <input
           v-model="names[i]"
           type="text"
@@ -62,8 +62,8 @@ function start() {
           @keyup.enter="start"
         />
         <button
-          v-if="names.length > 2"
           class="icon-btn remove"
+          :disabled="names.length <= 2"
           @click="removePlayer(i)"
           title="Retirer"
         >
@@ -72,8 +72,8 @@ function start() {
       </div>
     </div>
 
-    <button v-if="names.length < 8" class="secondary" @click="addPlayer">
-      + Ajouter un joueur
+    <button class="secondary" :disabled="names.length >= 8" @click="addPlayer">
+      + Ajouter un joueur ({{ names.length }}/8)
     </button>
 
     <div class="mode-select">
@@ -114,7 +114,13 @@ function start() {
 
     <p v-if="error" class="error">{{ error }}</p>
 
-    <button class="primary" @click="start">Commencer la partie</button>
+    <button
+      class="primary"
+      :disabled="names.length < 2"
+      @click="start"
+    >
+      Commencer la partie
+    </button>
   </div>
 </template>
 
@@ -126,15 +132,12 @@ function start() {
   text-align: center;
 }
 
-h1 {
-  margin-bottom: 0;
-  font-size: 2rem;
-}
-
 .subtitle {
   color: var(--muted);
-  margin-top: 0.25rem;
-  margin-bottom: 2rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.4px;
+  margin-top: 0;
+  margin-bottom: 1.25rem;
 }
 
 .players {
@@ -150,28 +153,56 @@ h1 {
   align-items: center;
 }
 
+.seat {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
 .player-row input {
   flex: 1;
 }
 
 .icon-btn {
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: 1rem;
-  padding: 0.4rem 0.6rem;
+  width: 34px;
+  height: 34px;
+  flex: none;
   border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: oklch(0.55 0.15 25);
+  font-size: 1rem;
+  cursor: pointer;
 }
 
-.icon-btn.remove:hover {
+.icon-btn.remove:hover:not(:disabled) {
   background: rgba(220, 38, 38, 0.15);
-  color: #dc2626;
+}
+
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .secondary {
   width: 100%;
   margin-top: 0.25rem;
+  border-style: dashed;
+  color: var(--accent-2);
+}
+
+.secondary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .section-label {
@@ -193,9 +224,9 @@ h1 {
 }
 
 .mode-btn {
-  background: var(--card);
+  background: var(--input-bg);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   padding: 0.5rem 0.4rem;
   font-size: 0.8rem;
   font-weight: 500;
@@ -204,7 +235,7 @@ h1 {
 
 .mode-btn.active {
   background: var(--accent);
-  color: white;
+  color: oklch(0.16 0.02 85);
   border-color: var(--accent);
 }
 

@@ -5,6 +5,7 @@ import RoundEntry from './components/RoundEntry.vue'
 import ScoreTable from './components/ScoreTable.vue'
 import RoundChart from './components/RoundChart.vue'
 import WinnerCelebration from './components/WinnerCelebration.vue'
+import Podium from './components/Podium.vue'
 
 const STORAGE_KEY = 'skull-king-scorer:v2'
 
@@ -43,6 +44,12 @@ const currentRoundIndex = computed(() => state.value.rounds.length + 1)
 
 const showScores = ref(false)
 const showResults = ref(false)
+
+const playerTotals = computed(() =>
+  state.value.players.map((_, pi) =>
+    state.value.rounds.reduce((sum, r) => sum + (r[pi]?.score ?? 0), 0)
+  )
+)
 
 const winners = computed(() => {
   if (state.value.phase !== 'finished') return { names: [], score: 0 }
@@ -120,6 +127,12 @@ function newGame() {
 
 <template>
   <div class="app">
+    <div class="wordmark">
+      <span class="wordmark-line"></span>
+      <span class="wordmark-text">Skull King</span>
+      <span class="wordmark-line"></span>
+    </div>
+
     <PlayerSetup
       v-if="state.phase === 'setup'"
       :initial-players="state.players"
@@ -141,6 +154,7 @@ function newGame() {
           :round-index="currentRoundIndex"
           :num-rounds="state.roundSequence.length"
           :use-pirate-powers="state.usePiratePowers"
+          :totals="playerTotals"
           :draft="state.draft"
           @update:draft="state.draft = $event"
           @submit="submitRound"
@@ -184,6 +198,12 @@ function newGame() {
             {{ winners.names.length > 1 ? '(égalité !)' : '!' }}
           </p>
         </WinnerCelebration>
+        <p class="podium-subtitle">
+          Classement final — {{ state.rounds.length }} manches jouées
+        </p>
+        <div class="podium-block">
+          <Podium :players="state.players" :rounds="state.rounds" />
+        </div>
         <button class="primary" @click="showResults = true">
           Voir les scores en détail →
         </button>
@@ -208,6 +228,31 @@ function newGame() {
 <style scoped>
 .app {
   min-height: 100vh;
+}
+
+.wordmark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 14px 2px;
+}
+
+.wordmark-line {
+  width: 34px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, oklch(0.6 0.03 240));
+}
+
+.wordmark-line:last-child {
+  background: linear-gradient(90deg, oklch(0.6 0.03 240), transparent);
+}
+
+.wordmark-text {
+  font-family: var(--font-display);
+  font-size: 36px;
+  letter-spacing: 1px;
+  color: var(--accent);
 }
 
 .playing-layout {
@@ -309,6 +354,16 @@ function newGame() {
 
 .winner {
   color: var(--muted);
+  margin-bottom: 1.5rem;
+}
+
+.podium-subtitle {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin: 0 0 1rem;
+}
+
+.podium-block {
   margin-bottom: 1.5rem;
 }
 

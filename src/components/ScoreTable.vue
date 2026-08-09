@@ -110,6 +110,7 @@ function hideTooltip() {
 <style scoped>
 .score-table-wrap {
   overflow-x: auto;
+  background: var(--card-alt);
   border: 1px solid var(--border);
   border-radius: 12px;
 }
@@ -149,8 +150,12 @@ function hideTooltip() {
 }
 
 .score-table thead th {
-  background: var(--card);
+  background: var(--card-alt);
+  color: var(--muted);
   font-weight: 600;
+  font-size: 0.72rem;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
@@ -171,15 +176,15 @@ function hideTooltip() {
 }
 
 .positive {
-  color: #16a34a;
+  color: var(--positive);
 }
 
 .negative {
-  color: #dc2626;
+  color: var(--negative);
 }
 
 .leader {
-  color: #d4a017;
+  color: var(--accent);
 }
 
 .score-cell {

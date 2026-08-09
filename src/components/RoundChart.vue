@@ -245,31 +245,16 @@ const tooltipStyle = computed(() => {
 
 <style scoped>
 .chart-root {
-  --series-1: #2a78d6;
-  --series-2: #1baf7a;
-  --series-3: #eda100;
+  --series-1: #3987e5;
+  --series-2: #199e70;
+  --series-3: #c98500;
   --series-4: #008300;
-  --series-5: #4a3aa7;
-  --series-6: #e34948;
-  --series-7: #e87ba4;
-  --series-8: #eb6834;
-  --grid: #e1e0d9;
-  --baseline: #c3c2b7;
-}
-
-@media (prefers-color-scheme: dark) {
-  .chart-root {
-    --series-1: #3987e5;
-    --series-2: #199e70;
-    --series-3: #c98500;
-    --series-4: #008300;
-    --series-5: #9085e9;
-    --series-6: #e66767;
-    --series-7: #d55181;
-    --series-8: #d95926;
-    --grid: #2c2c2a;
-    --baseline: #383835;
-  }
+  --series-5: #9085e9;
+  --series-6: #e66767;
+  --series-7: #d55181;
+  --series-8: #d95926;
+  --grid: #23303b;
+  --baseline: #3a4a58;
 }
 
 .chart-subtitle {

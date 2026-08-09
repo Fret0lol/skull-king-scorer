@@ -16,6 +16,7 @@ const props = defineProps({
   roundIndex: { type: Number, required: true },
   numRounds: { type: Number, required: true },
   usePiratePowers: { type: Boolean, default: false },
+  totals: { type: Array, default: () => [] },
   draft: { type: Object, default: null },
 })
 
@@ -84,6 +85,14 @@ function headerBack() {
   } else {
     emit('back')
   }
+}
+
+function adjustBid(i, delta) {
+  entries[i].bid = Math.max(0, Math.min(props.round, entries[i].bid + delta))
+}
+
+function adjustWon(i, delta) {
+  entries[i].won = Math.max(0, Math.min(props.round, entries[i].won + delta))
 }
 
 function adjustKraken(delta) {
@@ -233,10 +242,24 @@ function submit() {
 
 <template>
   <div class="round-entry">
-    <div class="header">
-      <button class="icon-btn" @click="headerBack" title="Retour">←</button>
-      <h2>Manche {{ roundIndex }} / {{ numRounds }}</h2>
-      <span class="cards">🂠 {{ round }} carte{{ round > 1 ? 's' : '' }}</span>
+    <div class="round-header">
+      <button class="icon-btn back-btn" @click="headerBack" title="Retour">←</button>
+      <div class="round-info">
+        <div class="round-label">
+          Manche · 🂠 {{ round }} carte{{ round > 1 ? 's' : '' }}
+        </div>
+        <div class="round-value">
+          {{ roundIndex }} <span class="round-max">/ {{ numRounds }}</span>
+        </div>
+      </div>
+      <div class="round-dots">
+        <span
+          v-for="i in numRounds"
+          :key="i"
+          class="dot"
+          :class="{ past: i < roundIndex, current: i === roundIndex }"
+        ></span>
+      </div>
     </div>
 
     <div class="step-indicator">
@@ -248,22 +271,37 @@ function submit() {
     <template v-if="!bidsLocked">
       <div class="entries">
         <div v-for="(p, i) in players" :key="p" class="entry-card">
-          <div class="entry-name">{{ p }}</div>
-          <label class="bid-only">
-            Annonce
-            <input
-              v-model.number="entries[i].bid"
-              type="number"
-              min="0"
-              :max="round"
-              inputmode="numeric"
-            />
-          </label>
+          <div class="entry-head">
+            <span class="entry-name">{{ p }}</span>
+            <span class="entry-total"
+              >Total: <b>{{ totals[i] ?? 0 }}</b></span
+            >
+          </div>
+          <div class="field-block">
+            <span class="field-label">Mise</span>
+            <div class="stepper wide">
+              <button
+                type="button"
+                @click="adjustBid(i, -1)"
+                :disabled="entries[i].bid === 0"
+              >
+                −
+              </button>
+              <span class="stepper-value">{{ entries[i].bid }}</span>
+              <button
+                type="button"
+                @click="adjustBid(i, 1)"
+                :disabled="entries[i].bid === round"
+              >
+                +
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
       <button
-        class="primary"
+        class="accent-2"
         :disabled="!bidsValid"
         @click="lockBids"
       >
@@ -274,30 +312,37 @@ function submit() {
     <template v-else>
       <div class="entries">
         <div v-for="(p, i) in players" :key="p" class="entry-card">
-          <div class="entry-name">{{ p }}</div>
+          <div class="entry-head">
+            <span class="entry-name">{{ p }}</span>
+            <span class="entry-total"
+              >Total: <b>{{ totals[i] ?? 0 }}</b></span
+            >
+          </div>
           <div class="fields">
             <div class="bid-locked">
               <span class="bid-locked-label">Annonce</span>
               <span class="bid-locked-value">{{ entries[i].bid }}</span>
             </div>
-            <label>
-              Plis remportés
-              <input
-                v-model.number="entries[i].won"
-                type="number"
-                min="0"
-                :max="round"
-                inputmode="numeric"
-              />
-            </label>
-          </div>
-
-          <div
-            v-if="preview(i) !== null"
-            class="score-preview"
-            :class="{ negative: preview(i) < 0, positive: preview(i) > 0 }"
-          >
-            {{ preview(i) > 0 ? '+' : '' }}{{ preview(i) }}
+            <div class="field-block">
+              <span class="field-label">Plis gagnés</span>
+              <div class="stepper wide">
+                <button
+                  type="button"
+                  @click="adjustWon(i, -1)"
+                  :disabled="entries[i].won === 0"
+                >
+                  −
+                </button>
+                <span class="stepper-value">{{ entries[i].won }}</span>
+                <button
+                  type="button"
+                  @click="adjustWon(i, 1)"
+                  :disabled="entries[i].won === round"
+                >
+                  +
+                </button>
+              </div>
+            </div>
           </div>
 
           <button
@@ -312,6 +357,15 @@ function submit() {
                 : ''
             }}
           </button>
+
+          <div
+            v-if="preview(i) !== null"
+            class="score-preview"
+            :class="{ negative: preview(i) < 0, positive: preview(i) > 0 }"
+          >
+            Score de la manche:
+            <b>{{ preview(i) > 0 ? '+' : '' }}{{ preview(i) }}</b>
+          </div>
         </div>
       </div>
 
@@ -359,7 +413,7 @@ function submit() {
               >{{ cat.label }}
               <em>({{ cat.points > 0 ? '+' : '' }}{{ cat.points }})</em></span
             >
-            <div class="stepper">
+            <div class="stepper gold">
               <button
                 type="button"
                 @click="adjustBonus(activeBonusPlayer, cat.key, -1, cat.max)"
@@ -458,7 +512,7 @@ function submit() {
         </p>
       </div>
 
-      <button class="primary" :disabled="!canSubmit()" @click="submit">
+      <button class="accent-2" :disabled="!canSubmit()" @click="submit">
         Valider la manche
       </button>
     </template>
@@ -472,17 +526,67 @@ function submit() {
   padding: 1.5rem 1rem 2.5rem;
 }
 
-.header {
+.round-header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.75rem 1rem;
   margin-bottom: 1.25rem;
 }
 
-.header h2 {
+.back-btn {
+  flex-shrink: 0;
+}
+
+.round-info {
   flex: 1;
-  text-align: center;
-  margin: 0;
+}
+
+.round-label {
+  font-size: 0.68rem;
+  letter-spacing: 0.4px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.round-value {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.round-max {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.round-dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 90px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.dot.past {
+  background: var(--accent-2);
+}
+
+.dot.current {
+  background: var(--accent);
 }
 
 .icon-btn {
@@ -497,12 +601,6 @@ function submit() {
 
 .icon-btn:hover {
   background: var(--hover);
-}
-
-.cards {
-  color: var(--muted);
-  font-size: 0.85rem;
-  white-space: nowrap;
 }
 
 .step-indicator {
@@ -524,18 +622,16 @@ function submit() {
   color: var(--muted);
 }
 
-.bid-only {
+.field-block {
   display: flex;
   flex-direction: column;
-  font-size: 0.75rem;
-  color: var(--muted);
-  gap: 0.25rem;
+  gap: 4px;
 }
 
-.bid-only input {
-  width: 100%;
+.field-label {
+  font-size: 11px;
+  color: var(--muted);
   text-align: center;
-  font-size: 1rem;
 }
 
 .bid-locked {
@@ -602,12 +698,30 @@ function submit() {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 0.9rem 1rem;
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.entry-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 .entry-name {
-  font-weight: 600;
-  margin-bottom: 0.6rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.entry-total {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.entry-total b {
+  color: var(--accent);
 }
 
 .fields {
@@ -616,39 +730,25 @@ function submit() {
   gap: 0.6rem;
 }
 
-.fields label {
-  display: flex;
-  flex-direction: column;
-  font-size: 0.75rem;
-  color: var(--muted);
-  gap: 0.25rem;
-}
-
-.fields input {
-  width: 100%;
-  text-align: center;
-  font-size: 1rem;
-}
-
 .score-preview {
-  position: absolute;
-  top: 0.9rem;
-  right: 1rem;
-  font-weight: 700;
-  font-size: 0.9rem;
+  text-align: right;
+  font-size: 0.78rem;
   color: var(--muted);
+}
+
+.score-preview b {
+  font-size: 0.9rem;
 }
 
 .score-preview.positive {
-  color: #16a34a;
+  color: var(--positive);
 }
 
 .score-preview.negative {
-  color: #dc2626;
+  color: var(--negative);
 }
 
 .bonus-toggle {
-  margin-top: 0.75rem;
   width: 100%;
   background: transparent;
   border: 1px dashed var(--border);
@@ -737,19 +837,28 @@ function submit() {
 .stepper {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
   flex-shrink: 0;
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
 }
 
 .stepper button {
+  flex: none;
   width: 1.8rem;
   height: 1.8rem;
   padding: 0;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--text);
+  border: none;
+  background: transparent;
+  color: var(--accent-2);
   font-weight: 700;
+  font-size: 1rem;
   line-height: 1;
+}
+
+.stepper.gold button {
+  color: var(--accent);
 }
 
 .stepper button:disabled {
@@ -760,7 +869,23 @@ function submit() {
 .stepper-value {
   min-width: 1.2rem;
   text-align: center;
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.stepper.wide {
+  width: 100%;
+}
+
+.stepper.wide button {
+  width: 30px;
+  height: 34px;
+  font-size: 1.1rem;
+}
+
+.stepper.wide .stepper-value {
+  flex: 1;
+  font-size: 0.95rem;
 }
 
 .pascal-options {
@@ -781,7 +906,7 @@ function submit() {
 
 .pascal-btn.active {
   background: var(--accent);
-  color: white;
+  color: oklch(0.16 0.02 85);
   border-color: var(--accent);
 }
 
@@ -843,12 +968,7 @@ function submit() {
   color: #b45309;
 }
 
-.primary {
+.accent-2 {
   width: 100%;
-}
-
-.primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 </style>
