@@ -49,7 +49,7 @@ function start() {
 
 <template>
   <div class="setup">
-    <p class="subtitle">Comptage de points</p>
+    <p class="subtitle">Configuration de la partie</p>
 
     <div class="players">
       <div v-for="(n, i) in names" :key="i" class="player-row">
@@ -62,13 +62,14 @@ function start() {
           @keyup.enter="start"
         />
         <button
+          v-if="names.length > 2"
           class="icon-btn remove"
-          :disabled="names.length <= 2"
           @click="removePlayer(i)"
           title="Retirer"
         >
           ✕
         </button>
+        <div v-else class="icon-btn-spacer"></div>
       </div>
     </div>
 
@@ -176,6 +177,11 @@ function start() {
   width: 34px;
   height: 34px;
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  padding: 0;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
   background: transparent;
@@ -184,13 +190,14 @@ function start() {
   cursor: pointer;
 }
 
-.icon-btn.remove:hover:not(:disabled) {
+.icon-btn.remove:hover {
   background: rgba(220, 38, 38, 0.15);
 }
 
-.icon-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
+.icon-btn-spacer {
+  width: 34px;
+  height: 34px;
+  flex: none;
 }
 
 .secondary {

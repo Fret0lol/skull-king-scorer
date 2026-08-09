@@ -566,11 +566,12 @@ function submit() {
 }
 
 .round-dots {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
   justify-content: flex-end;
   gap: 4px;
-  max-width: 90px;
 }
 
 .dot {
@@ -590,6 +591,10 @@ function submit() {
 }
 
 .icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
   border: none;
   background: transparent;
   color: var(--text);

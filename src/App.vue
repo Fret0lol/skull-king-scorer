@@ -323,6 +323,10 @@ function newGame() {
 }
 
 .icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
   border: none;
   background: transparent;
   color: var(--text);
