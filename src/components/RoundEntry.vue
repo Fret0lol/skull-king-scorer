@@ -27,6 +27,7 @@ const BASE_BONUS_CATEGORIES = BONUS_CATEGORIES.filter((c) => c.group === 'base')
 const EXTENSION_BONUS_CATEGORIES = BONUS_CATEGORIES.filter(
   (c) => c.group === 'extension'
 )
+const OTHER_BONUS_CATEGORIES = BONUS_CATEGORIES.filter((c) => c.group === 'other')
 
 function freshEntries() {
   return props.players.map(() => ({
@@ -530,6 +531,38 @@ function submit() {
                   @click="entries[activeBonusPlayer].pascalBonus = opt"
                 >
                   {{ opt }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="OTHER_BONUS_CATEGORIES.length" class="bonus-section">
+            <div class="bonus-section-title">Autres</div>
+
+            <div
+              v-for="cat in OTHER_BONUS_CATEGORIES"
+              :key="cat.key"
+              class="bonus-row"
+            >
+              <span class="bonus-label"
+                >{{ cat.label }}
+                <em>({{ cat.points > 0 ? '+' : '' }}{{ cat.points }})</em></span
+              >
+              <div class="stepper gold">
+                <button
+                  type="button"
+                  @click="adjustBonus(activeBonusPlayer, cat.key, -1, cat.max)"
+                  :disabled="entries[activeBonusPlayer].bonus[cat.key] === 0"
+                >
+                  −
+                </button>
+                <span class="stepper-value">{{ entries[activeBonusPlayer].bonus[cat.key] }}</span>
+                <button
+                  type="button"
+                  @click="adjustBonus(activeBonusPlayer, cat.key, 1, cat.max)"
+                  :disabled="entries[activeBonusPlayer].bonus[cat.key] === cat.max"
+                >
+                  +
                 </button>
               </div>
             </div>
