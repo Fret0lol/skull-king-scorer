@@ -46,7 +46,14 @@ const bidsLocked = ref(false)
 
 function hydrateFrom(draftObj) {
   if (!draftObj || draftObj.roundIndex !== props.roundIndex) return false
-  entries.splice(0, entries.length, ...draftObj.entries)
+  entries.splice(
+    0,
+    entries.length,
+    ...draftObj.entries.map((e) => ({
+      ...e,
+      bonus: { ...freshBonus(), ...e.bonus },
+    }))
+  )
   lootEvents.splice(0, lootEvents.length, ...draftObj.lootEvents)
   krakenCancelled.value = draftObj.krakenCancelled
   bidsLocked.value = draftObj.bidsLocked
