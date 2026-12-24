@@ -29,6 +29,9 @@
 
 * {
   box-sizing: border-box;
+  /* Disable double-tap-to-zoom so rapid taps on +/- buttons don't zoom
+     the page; pinch-zoom stays available. */
+  touch-action: manipulation;
 }
 
 body {
