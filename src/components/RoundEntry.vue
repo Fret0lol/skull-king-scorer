@@ -17,6 +17,7 @@ const props = defineProps({
   numRounds: { type: Number, required: true },
   usePiratePowers: { type: Boolean, default: false },
   totals: { type: Array, default: () => [] },
+  lastScores: { type: Array, default: () => [] },
   draft: { type: Object, default: null },
 })
 
@@ -28,6 +29,11 @@ const EXTENSION_BONUS_CATEGORIES = BONUS_CATEGORIES.filter(
   (c) => c.group === 'extension'
 )
 const OTHER_BONUS_CATEGORIES = BONUS_CATEGORIES.filter((c) => c.group === 'other')
+const BONUS_SECTIONS = [
+  { key: 'base', title: 'Jeu de base', categories: BASE_BONUS_CATEGORIES },
+  { key: 'extension', title: 'Extension', categories: EXTENSION_BONUS_CATEGORIES },
+  { key: 'other', title: 'Autres', categories: OTHER_BONUS_CATEGORIES },
+]
 
 function freshEntries() {
   return props.players.map(() => ({
@@ -40,7 +46,7 @@ function freshEntries() {
 
 const entries = reactive(freshEntries())
 const lootEvents = reactive([])
-const activeBonusPlayer = ref(null)
+const activePlayer = ref(0)
 const krakenCancelled = ref(0)
 const bidsLocked = ref(false)
 
@@ -84,6 +90,7 @@ const bidsValid = computed(() =>
 
 function lockBids() {
   if (!bidsValid.value) return
+  activePlayer.value = 0
   bidsLocked.value = true
 }
 
@@ -103,6 +110,31 @@ function adjustBid(i, delta) {
   entries[i].bid = Math.max(0, Math.min(props.round, entries[i].bid + delta))
 }
 
+function resetBids() {
+  entries.forEach((e) => {
+    e.bid = 0
+  })
+}
+
+const hasLastScores = computed(() => props.lastScores.length > 0)
+
+function rankLabel(i) {
+  const total = props.totals[i] ?? 0
+  const rank = props.totals.filter((t) => (t ?? 0) > total).length + 1
+  return rank === 1 ? '1er' : `${rank}e`
+}
+
+const bidTotal = computed(() =>
+  entries.reduce((sum, e) => sum + (Number(e.bid) || 0), 0)
+)
+
+const bidHint = computed(() => {
+  const diff = bidTotal.value - props.round
+  if (diff === 0) return 'Autant de plis annoncés que de cartes'
+  if (diff > 0) return `${diff} de plus que de plis : ça va se battre`
+  return `${-diff} de moins que de plis : des plis sans preneur`
+})
+
 function adjustWon(i, delta) {
   entries[i].won = Math.max(0, Math.min(props.round, entries[i].won + delta))
 }
@@ -114,12 +146,31 @@ function adjustKraken(delta) {
   )
 }
 
-function toggleBonus(i) {
-  activeBonusPlayer.value = activeBonusPlayer.value === i ? null : i
+function selectPlayer(i) {
+  activePlayer.value = i
 }
 
-function closeBonus() {
-  activeBonusPlayer.value = null
+function nextPlayer() {
+  activePlayer.value = Math.min(props.players.length - 1, activePlayer.value + 1)
+}
+
+const isLastPlayer = computed(
+  () => activePlayer.value === props.players.length - 1
+)
+
+const tabColumns = computed(() => Math.min(props.players.length, 5))
+
+const bonusSections = computed(() =>
+  BONUS_SECTIONS.filter(
+    (s) =>
+      s.key === 'base' ||
+      s.categories.length ||
+      (s.key === 'extension' && props.usePiratePowers)
+  )
+)
+
+function bonusCount(key) {
+  return entries[activePlayer.value].bonus[key] || 0
 }
 
 function adjustBonus(i, key, delta, max) {
@@ -134,6 +185,11 @@ function addLootEvent(pirateIndex) {
 
 function removeLootEvent(i) {
   lootEvents.splice(i, 1)
+}
+
+function removeLastLootEvent(pirateIndex) {
+  const indexes = lootIndexesFor(pirateIndex)
+  if (indexes.length) removeLootEvent(indexes[indexes.length - 1])
 }
 
 function lootIndexesFor(pirateIndex) {
@@ -154,7 +210,7 @@ function lootBonusFor(playerIndex) {
 watch(
   () => props.roundIndex,
   () => {
-    activeBonusPlayer.value = null
+    activePlayer.value = 0
     if (hydrateFrom(props.draft)) return
     entries.splice(0, entries.length, ...freshEntries())
     lootEvents.splice(0, lootEvents.length)
@@ -203,6 +259,22 @@ function preview(i) {
   const e = entries[i]
   if (e.bid === null || e.won === null) return null
   return computeScore(props.round, e.bid, e.won, totalBonusFor(i))
+}
+
+function formatPoints(n) {
+  if (n === null) return '–'
+  return n > 0 ? `+${n}` : `${n}`
+}
+
+function scoreClass(i) {
+  const s = preview(i)
+  return { positive: s > 0, negative: s < 0 }
+}
+
+function verdict(i) {
+  const diff = Math.abs(entries[i].bid - entries[i].won)
+  if (diff === 0) return 'Pari tenu !'
+  return `Raté de ${diff} pli${diff > 1 ? 's' : ''}`
 }
 
 const wonTotal = computed(() =>
@@ -256,13 +328,13 @@ function submit() {
   <div class="round-entry">
     <div class="round-header">
       <button class="icon-btn back-btn" @click="headerBack" title="Retour">←</button>
+      <span class="header-logo">Skull King</span>
+      <span class="header-sep" aria-hidden="true"></span>
       <div class="round-info">
-        <div class="round-label">
-          Manche · 🂠 {{ round }} carte{{ round > 1 ? 's' : '' }}
-        </div>
         <div class="round-value">
-          {{ roundIndex }} <span class="round-max">/ {{ numRounds }}</span>
+          Manche {{ roundIndex }} <span class="round-max">/ {{ numRounds }}</span>
         </div>
+        <div class="round-label">🂠 {{ round }} carte{{ round > 1 ? 's' : '' }}</div>
       </div>
       <div class="round-dots">
         <span
@@ -281,35 +353,67 @@ function submit() {
     </div>
 
     <template v-if="!bidsLocked">
-      <div class="entries">
-        <div v-for="(p, i) in players" :key="p" class="entry-card">
-          <div class="entry-head">
-            <span class="entry-name">{{ p }}</span>
-            <span class="entry-total"
-              >Total: <b>{{ totals[i] ?? 0 }}</b></span
-            >
+      <div class="slate">
+        <div class="slate-row slate-head" :class="{ 'no-last': !hasLastScores }">
+          <span>Pirate</span>
+          <span v-if="hasLastScores" class="slate-center">Manche {{ roundIndex - 1 }}</span>
+          <span class="slate-center">Mise</span>
+        </div>
+        <div
+          v-for="(p, i) in players"
+          :key="p"
+          class="slate-row"
+          :class="{ 'no-last': !hasLastScores }"
+        >
+          <div class="slate-player">
+            <span class="slate-name">{{ p }}</span>
+            <span class="slate-meta">{{ rankLabel(i) }} · {{ totals[i] ?? 0 }} pts</span>
           </div>
-          <div class="field-block">
-            <span class="field-label">Mise</span>
-            <div class="stepper wide">
-              <button
-                type="button"
-                @click="adjustBid(i, -1)"
-                :disabled="entries[i].bid === 0"
-              >
-                −
-              </button>
-              <span class="stepper-value">{{ entries[i].bid }}</span>
-              <button
-                type="button"
-                @click="adjustBid(i, 1)"
-                :disabled="entries[i].bid === round"
-              >
-                +
-              </button>
-            </div>
+          <span
+            v-if="hasLastScores"
+            class="last-score"
+            :class="{ positive: lastScores[i] > 0, negative: lastScores[i] < 0 }"
+            >{{ formatPoints(lastScores[i] ?? 0) }}</span
+          >
+          <div class="stepper bid-stepper" :class="{ filled: entries[i].bid > 0 }">
+            <button
+              type="button"
+              aria-label="Baisser la mise"
+              @click="adjustBid(i, -1)"
+              :disabled="entries[i].bid === 0"
+            >
+              −
+            </button>
+            <span class="stepper-value">{{ entries[i].bid }}</span>
+            <button
+              type="button"
+              aria-label="Monter la mise"
+              @click="adjustBid(i, 1)"
+              :disabled="entries[i].bid === round"
+            >
+              +
+            </button>
           </div>
         </div>
+      </div>
+
+      <div class="bid-summary">
+        <div class="bid-summary-text">
+          <span
+            >Total annoncé <b>{{ bidTotal }}</b> pour {{ round }} pli{{
+              round > 1 ? 's' : ''
+            }}</span
+          >
+          <span class="bid-summary-hint">{{ bidHint }}</span>
+        </div>
+        <button
+          type="button"
+          class="secondary reset-btn"
+          :disabled="bidTotal === 0"
+          @click="resetBids"
+        >
+          Tout à 0
+        </button>
       </div>
 
       <button
@@ -322,61 +426,183 @@ function submit() {
     </template>
 
     <template v-else>
-      <div class="entries">
-        <div v-for="(p, i) in players" :key="p" class="entry-card">
-          <div class="entry-head">
-            <span class="entry-name">{{ p }}</span>
-            <span class="entry-total"
-              >Total: <b>{{ totals[i] ?? 0 }}</b></span
-            >
+      <div class="focus">
+        <div class="tabs-head">
+          <span class="tabs-label">Pirates</span>
+          <span
+            class="tricks-count"
+            :class="{ ok: wonTotal === requiredWon }"
+            >Plis <b>{{ wonTotal }} / {{ requiredWon }}</b></span
+          >
+        </div>
+
+        <div
+          class="player-tabs"
+          :style="{ gridTemplateColumns: `repeat(${tabColumns}, minmax(0, 1fr))` }"
+        >
+          <button
+            v-for="(p, i) in players"
+            :key="p"
+            type="button"
+            class="player-tab"
+            :class="{ active: activePlayer === i }"
+            :aria-pressed="activePlayer === i"
+            @click="selectPlayer(i)"
+          >
+            <span class="tab-name">{{ p }}</span>
+            <span class="tab-score" :class="scoreClass(i)">{{
+              formatPoints(preview(i))
+            }}</span>
+          </button>
+        </div>
+
+        <div class="focus-card">
+          <div class="focus-head">
+            <span class="focus-name">{{ players[activePlayer] }}</span>
+            <span class="focus-total">Total {{ totals[activePlayer] ?? 0 }} pts</span>
           </div>
-          <div class="fields">
-            <div class="bid-locked">
-              <span class="bid-locked-label">Annonce</span>
-              <span class="bid-locked-value">{{ entries[i].bid }}</span>
+          <span class="bid-chip">Annonce : {{ entries[activePlayer].bid }}</span>
+
+          <div class="big-stepper">
+            <button
+              type="button"
+              class="big-btn"
+              aria-label="Retirer un pli"
+              @click="adjustWon(activePlayer, -1)"
+              :disabled="entries[activePlayer].won === 0"
+            >
+              −
+            </button>
+            <div class="big-value">
+              <span class="big-number">{{ entries[activePlayer].won }}</span>
+              <span class="big-caption">plis gagnés</span>
             </div>
-            <div class="field-block">
-              <span class="field-label">Plis gagnés</span>
-              <div class="stepper wide">
-                <button
-                  type="button"
-                  @click="adjustWon(i, -1)"
-                  :disabled="entries[i].won === 0"
-                >
-                  −
-                </button>
-                <span class="stepper-value">{{ entries[i].won }}</span>
-                <button
-                  type="button"
-                  @click="adjustWon(i, 1)"
-                  :disabled="entries[i].won === round"
-                >
-                  +
-                </button>
-              </div>
+            <button
+              type="button"
+              class="big-btn plus"
+              aria-label="Ajouter un pli"
+              @click="adjustWon(activePlayer, 1)"
+              :disabled="entries[activePlayer].won === round"
+            >
+              +
+            </button>
+          </div>
+
+          <div class="verdict" :class="scoreClass(activePlayer)">
+            <span>{{ verdict(activePlayer) }}</span>
+            <b>{{ formatPoints(preview(activePlayer)) }}</b>
+          </div>
+        </div>
+
+        <div v-for="section in bonusSections" :key="section.key" class="bonus-section">
+          <div class="bonus-section-title">{{ section.title }}</div>
+
+          <div class="bonus-tiles">
+            <div
+              v-for="cat in section.categories"
+              :key="cat.key"
+              class="bonus-tile"
+              :class="{ active: bonusCount(cat.key) > 0 }"
+            >
+              <button
+                type="button"
+                class="tile-main"
+                :disabled="bonusCount(cat.key) >= cat.max"
+                @click="adjustBonus(activePlayer, cat.key, 1, cat.max)"
+              >
+                <span class="tile-text">
+                  <span class="tile-label">{{ cat.label }}</span>
+                  <span class="tile-points"
+                    >{{ cat.points > 0 ? '+' : '' }}{{ cat.points }}</span
+                  >
+                </span>
+                <span class="tile-count">{{ bonusCount(cat.key) }}</span>
+              </button>
+              <button
+                v-if="bonusCount(cat.key) > 0"
+                type="button"
+                class="tile-minus"
+                aria-label="Retirer"
+                @click="adjustBonus(activePlayer, cat.key, -1, cat.max)"
+              >
+                −
+              </button>
+            </div>
+
+            <div
+              v-if="section.key === 'base'"
+              class="bonus-tile"
+              :class="{ active: lootIndexesFor(activePlayer).length > 0 }"
+            >
+              <button
+                type="button"
+                class="tile-main"
+                :disabled="lootEvents.length >= MAX_LOOT_EVENTS"
+                @click="addLootEvent(activePlayer)"
+              >
+                <span class="tile-text">
+                  <span class="tile-label">Carte Butin (pli gagné)</span>
+                  <span class="tile-points">+{{ LOOT_POINTS }}</span>
+                </span>
+                <span class="tile-count">{{ lootIndexesFor(activePlayer).length }}</span>
+              </button>
+              <button
+                v-if="lootIndexesFor(activePlayer).length > 0"
+                type="button"
+                class="tile-minus"
+                aria-label="Retirer"
+                @click="removeLastLootEvent(activePlayer)"
+              >
+                −
+              </button>
             </div>
           </div>
 
-          <button
-            type="button"
-            class="bonus-toggle"
-            :class="{ active: activeBonusPlayer === i }"
-            @click="toggleBonus(i)"
-          >
-            🎁 Bonus{{
-              totalBonusFor(i)
-                ? ` (${totalBonusFor(i) > 0 ? '+' : ''}${totalBonusFor(i)})`
-                : ''
-            }}
-          </button>
+          <template v-if="section.key === 'base'">
+            <div
+              v-for="idx in lootIndexesFor(activePlayer)"
+              :key="idx"
+              class="loot-inline"
+            >
+              <select v-model="lootEvents[idx].lootPlayer">
+                <option :value="null" disabled>Joueur du Butin</option>
+                <option
+                  v-for="(p, pi) in players"
+                  :key="pi"
+                  :value="pi"
+                  :disabled="pi === activePlayer"
+                >
+                  {{ p }}
+                </option>
+              </select>
+              <button
+                type="button"
+                class="icon-btn remove"
+                @click="removeLootEvent(idx)"
+                title="Retirer"
+              >
+                ✕
+              </button>
+            </div>
+          </template>
 
           <div
-            v-if="preview(i) !== null"
-            class="score-preview"
-            :class="{ negative: preview(i) < 0, positive: preview(i) > 0 }"
+            v-if="section.key === 'extension' && usePiratePowers"
+            class="bonus-row pascal-row"
           >
-            Score de la manche:
-            <b>{{ preview(i) > 0 ? '+' : '' }}{{ preview(i) }}</b>
+            <span class="bonus-label">Pascal le Flambeur</span>
+            <div class="pascal-options">
+              <button
+                v-for="opt in PASCAL_OPTIONS"
+                :key="opt"
+                type="button"
+                class="pascal-btn"
+                :class="{ active: entries[activePlayer].pascalBonus === opt }"
+                @click="entries[activePlayer].pascalBonus = opt"
+              >
+                {{ opt }}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -406,178 +632,6 @@ function submit() {
       </div>
     </template>
 
-    <div
-      v-if="activeBonusPlayer !== null"
-      class="bonus-overlay"
-      @click="closeBonus"
-    ></div>
-
-    <aside class="bonus-drawer" :class="{ open: activeBonusPlayer !== null }">
-      <template v-if="activeBonusPlayer !== null">
-        <div class="drawer-header">
-          <span class="drawer-title">🎁 Bonus — {{ players[activeBonusPlayer] }}</span>
-          <button type="button" class="icon-btn" @click="closeBonus" title="Fermer">✕</button>
-        </div>
-
-        <div class="bonus-panel">
-          <div class="bonus-section">
-            <div class="bonus-section-title">Jeu de base</div>
-
-            <div
-              v-for="cat in BASE_BONUS_CATEGORIES"
-              :key="cat.key"
-              class="bonus-row"
-            >
-              <span class="bonus-label"
-                >{{ cat.label }}
-                <em>({{ cat.points > 0 ? '+' : '' }}{{ cat.points }})</em></span
-              >
-              <div class="stepper gold">
-                <button
-                  type="button"
-                  @click="adjustBonus(activeBonusPlayer, cat.key, -1, cat.max)"
-                  :disabled="entries[activeBonusPlayer].bonus[cat.key] === 0"
-                >
-                  −
-                </button>
-                <span class="stepper-value">{{ entries[activeBonusPlayer].bonus[cat.key] }}</span>
-                <button
-                  type="button"
-                  @click="adjustBonus(activeBonusPlayer, cat.key, 1, cat.max)"
-                  :disabled="entries[activeBonusPlayer].bonus[cat.key] === cat.max"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div class="bonus-row loot-row">
-              <span class="bonus-label"
-                >Carte Butin (pli gagné par ce Pirate)
-                <em>(+{{ LOOT_POINTS }} chacune)</em></span
-              >
-              <button
-                type="button"
-                class="loot-add"
-                :disabled="lootEvents.length >= MAX_LOOT_EVENTS"
-                @click="addLootEvent(activeBonusPlayer)"
-              >
-                + Ajouter
-              </button>
-            </div>
-            <div
-              v-for="idx in lootIndexesFor(activeBonusPlayer)"
-              :key="idx"
-              class="loot-inline"
-            >
-              <select v-model="lootEvents[idx].lootPlayer">
-                <option :value="null" disabled>Joueur du Butin</option>
-                <option
-                  v-for="(p, pi) in players"
-                  :key="pi"
-                  :value="pi"
-                  :disabled="pi === activeBonusPlayer"
-                >
-                  {{ p }}
-                </option>
-              </select>
-              <button
-                type="button"
-                class="icon-btn remove"
-                @click="removeLootEvent(idx)"
-                title="Retirer"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-
-          <div
-            v-if="EXTENSION_BONUS_CATEGORIES.length || usePiratePowers"
-            class="bonus-section"
-          >
-            <div class="bonus-section-title">Extension</div>
-
-            <div
-              v-for="cat in EXTENSION_BONUS_CATEGORIES"
-              :key="cat.key"
-              class="bonus-row"
-            >
-              <span class="bonus-label"
-                >{{ cat.label }}
-                <em>({{ cat.points > 0 ? '+' : '' }}{{ cat.points }})</em></span
-              >
-              <div class="stepper gold">
-                <button
-                  type="button"
-                  @click="adjustBonus(activeBonusPlayer, cat.key, -1, cat.max)"
-                  :disabled="entries[activeBonusPlayer].bonus[cat.key] === 0"
-                >
-                  −
-                </button>
-                <span class="stepper-value">{{ entries[activeBonusPlayer].bonus[cat.key] }}</span>
-                <button
-                  type="button"
-                  @click="adjustBonus(activeBonusPlayer, cat.key, 1, cat.max)"
-                  :disabled="entries[activeBonusPlayer].bonus[cat.key] === cat.max"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div v-if="usePiratePowers" class="bonus-row pascal-row">
-              <span class="bonus-label">Pascal le Flambeur</span>
-              <div class="pascal-options">
-                <button
-                  v-for="opt in PASCAL_OPTIONS"
-                  :key="opt"
-                  type="button"
-                  class="pascal-btn"
-                  :class="{ active: entries[activeBonusPlayer].pascalBonus === opt }"
-                  @click="entries[activeBonusPlayer].pascalBonus = opt"
-                >
-                  {{ opt }}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="OTHER_BONUS_CATEGORIES.length" class="bonus-section">
-            <div class="bonus-section-title">Autres</div>
-
-            <div
-              v-for="cat in OTHER_BONUS_CATEGORIES"
-              :key="cat.key"
-              class="bonus-row"
-            >
-              <span class="bonus-label"
-                >{{ cat.label }}
-                <em>({{ cat.points > 0 ? '+' : '' }}{{ cat.points }})</em></span
-              >
-              <div class="stepper gold">
-                <button
-                  type="button"
-                  @click="adjustBonus(activeBonusPlayer, cat.key, -1, cat.max)"
-                  :disabled="entries[activeBonusPlayer].bonus[cat.key] === 0"
-                >
-                  −
-                </button>
-                <span class="stepper-value">{{ entries[activeBonusPlayer].bonus[cat.key] }}</span>
-                <button
-                  type="button"
-                  @click="adjustBonus(activeBonusPlayer, cat.key, 1, cat.max)"
-                  :disabled="entries[activeBonusPlayer].bonus[cat.key] === cat.max"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </template>
-    </aside>
-
     <template v-if="bidsLocked">
       <p
         v-if="lootEvents.some((ev) => ev.lootPlayer === null)"
@@ -601,7 +655,10 @@ function submit() {
         </p>
       </div>
 
-      <button class="accent-2" :disabled="!canSubmit()" @click="submit">
+      <button v-if="!isLastPlayer" class="accent-2" @click="nextPlayer">
+        Pirate suivant : {{ players[activePlayer + 1] }}
+      </button>
+      <button v-else class="accent-2" :disabled="!canSubmit()" @click="submit">
         Valider la manche
       </button>
     </template>
@@ -612,27 +669,44 @@ function submit() {
 .round-entry {
   max-width: 900px;
   margin: 0 auto;
-  padding: 1.5rem 1rem 2.5rem;
+  padding: 0 0 2.5rem;
 }
 
 .round-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.6rem;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 0.75rem 1rem;
-  margin-bottom: 1.25rem;
+  padding: 0.4rem 0.75rem 0.4rem 0.35rem;
+  margin-bottom: 0.75rem;
 }
 
 .back-btn {
   flex-shrink: 0;
 }
 
+.header-logo {
+  flex-shrink: 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  color: var(--accent);
+}
+
+.header-sep {
+  flex-shrink: 0;
+  width: 1px;
+  height: 28px;
+  background: var(--border-strong);
+}
+
 .round-info {
   flex: 1;
+  min-width: 0;
 }
 
 .round-label {
@@ -643,15 +717,17 @@ function submit() {
 }
 
 .round-value {
-  font-size: 1.4rem;
+  font-size: 1.05rem;
   font-weight: 800;
+  line-height: 1.2;
   color: var(--text);
+  white-space: nowrap;
 }
 
 .round-max {
   color: var(--muted);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 0.85rem;
 }
 
 .round-dots {
@@ -704,7 +780,7 @@ function submit() {
   gap: 0.5rem;
   font-size: 0.8rem;
   color: var(--muted);
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
 }
 
 .step-indicator .active {
@@ -714,33 +790,6 @@ function submit() {
 
 .step-sep {
   color: var(--muted);
-}
-
-.field-block {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.field-label {
-  font-size: 11px;
-  color: var(--muted);
-  text-align: center;
-}
-
-.bid-locked {
-  display: flex;
-  flex-direction: column;
-  font-size: 0.75rem;
-  color: var(--muted);
-  gap: 0.25rem;
-}
-
-.bid-locked-value {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--text);
-  padding: 0.5rem 0;
 }
 
 .kraken-row {
@@ -768,153 +817,442 @@ function submit() {
   margin-top: 0.1rem;
 }
 
-.entries {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.9rem;
-  margin-bottom: 1.5rem;
-}
-
-@media (min-width: 600px) {
-  .entries {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (min-width: 860px) {
-  .entries {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-.entry-card {
+.slate {
+  max-width: 560px;
+  margin: 0 auto 0.75rem;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 0.9rem 1rem;
+  padding: 0 0.65rem 0.25rem;
+}
+
+.slate-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 58px 124px;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 52px;
+  border-top: 1px solid var(--border);
+}
+
+.slate-row.no-last {
+  grid-template-columns: minmax(0, 1fr) 124px;
+}
+
+.slate-head {
+  min-height: 30px;
+  border-top: none;
+  font-size: 0.68rem;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.slate-center {
+  text-align: center;
+}
+
+.slate-player {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+}
+
+.slate-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slate-meta {
+  font-size: 0.72rem;
+  line-height: 1.2;
+  color: var(--muted);
+}
+
+.last-score {
+  justify-self: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--card-alt);
+  border-radius: 10px;
+  padding: 0.05rem 0.5rem;
+}
+
+.last-score.positive {
+  color: var(--positive);
+  background: color-mix(in oklch, var(--positive) 14%, transparent);
+}
+
+.last-score.negative {
+  color: var(--negative);
+  background: color-mix(in oklch, var(--negative) 14%, transparent);
+}
+
+.bid-stepper {
+  border-radius: 10px;
+}
+
+.bid-stepper.filled {
+  border-color: color-mix(in oklch, var(--accent) 45%, var(--border-strong));
+}
+
+.bid-stepper button {
+  width: 42px;
+  height: 44px;
+  font-size: 1.2rem;
+  color: var(--accent);
+}
+
+.bid-stepper .stepper-value {
+  flex: 1;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.bid-stepper.filled .stepper-value {
+  color: var(--accent);
+}
+
+.bid-summary {
+  max-width: 560px;
+  margin: 0 auto 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.6rem 0.9rem;
+}
+
+.bid-summary-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.85rem;
+}
+
+.bid-summary-text b {
+  color: var(--accent);
+}
+
+.bid-summary-hint {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.reset-btn {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.5rem 0.75rem;
+}
+
+.reset-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.focus {
+  max-width: 560px;
+  margin: 0 auto 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.tabs-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: -0.4rem;
+}
+
+.tabs-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tricks-count {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.tricks-count b {
+  color: var(--accent);
+}
+
+.tricks-count.ok b {
+  color: var(--positive);
+}
+
+.player-tabs {
+  display: grid;
+  gap: 6px;
+}
+
+.player-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.3rem 0.25rem;
+  background: var(--card-alt);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.player-tab.active {
+  background: var(--input-bg);
+  border-color: var(--accent);
+}
+
+.tab-name {
+  max-width: 100%;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab-score {
+  font-size: 0.72rem;
+  line-height: 1.1;
+  color: var(--muted);
+}
+
+.tab-score.positive,
+.verdict.positive {
+  color: var(--positive);
+}
+
+.tab-score.negative,
+.verdict.negative {
+  color: var(--negative);
+}
+
+.focus-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 0.6rem;
 }
 
-.entry-head {
+.focus-head {
+  align-self: stretch;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
 }
 
-.entry-name {
-  font-weight: 700;
-  font-size: 0.95rem;
+.focus-name {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  line-height: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.entry-total {
-  font-size: 0.72rem;
-  color: var(--muted);
-}
-
-.entry-total b {
-  color: var(--accent);
-}
-
-.fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.6rem;
-}
-
-.score-preview {
-  text-align: right;
+.focus-total {
+  flex-shrink: 0;
   font-size: 0.78rem;
   color: var(--muted);
 }
 
-.score-preview b {
-  font-size: 0.9rem;
-}
-
-.score-preview.positive {
-  color: var(--positive);
-}
-
-.score-preview.negative {
-  color: var(--negative);
-}
-
-.bonus-toggle {
-  width: 100%;
-  background: transparent;
-  border: 1px dashed var(--border);
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: 500;
-  padding: 0.4rem 0.6rem;
-}
-
-.bonus-toggle.active {
-  border-style: solid;
-  border-color: var(--accent);
+.bid-chip {
+  align-self: flex-start;
+  font-size: 0.78rem;
   color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
 }
 
-.bonus-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.35);
-  z-index: 40;
+.big-stepper {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
 }
 
-.bonus-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  height: 100vh;
-  width: min(360px, 92vw);
-  background: var(--card);
-  border-left: 1px solid var(--border);
-  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.15);
-  transform: translateX(100%);
-  transition: transform 0.2s ease;
-  z-index: 50;
-  overflow-y: auto;
-  padding: 1rem;
+.big-btn {
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--input-bg);
+  color: var(--accent-2);
+  font-size: 1.8rem;
+  line-height: 1;
 }
 
-.bonus-drawer.open {
-  transform: translateX(0);
+.big-btn.plus {
+  border-color: var(--accent-2);
+  background: var(--accent-2);
+  color: oklch(0.14 0.02 190);
 }
 
-@media (max-width: 768px) {
-  .bonus-drawer {
-    width: 100vw;
-    border-left: none;
-    padding: 1rem 1rem 2rem;
-  }
+.big-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
-.drawer-header {
+.big-value {
+  width: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.big-number {
+  font-size: 4.5rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.big-caption {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.verdict {
+  align-self: stretch;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 1rem;
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border-radius: 10px;
+  background: var(--card-alt);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
 }
 
-.drawer-title {
-  font-weight: 700;
-  font-size: 0.95rem;
+.verdict.positive {
+  background: color-mix(in oklch, var(--positive) 14%, transparent);
 }
 
-.bonus-panel {
+.verdict.negative {
+  background: color-mix(in oklch, var(--negative) 14%, transparent);
+}
+
+.verdict b {
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.bonus-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bonus-tile {
+  display: flex;
+  align-items: stretch;
+  min-height: 56px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.bonus-tile.active {
+  border-color: var(--accent);
+}
+
+.tile-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+}
+
+.tile-main:disabled {
+  cursor: default;
+}
+
+.tile-text {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+}
+
+.tile-label {
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+.tile-points {
+  font-size: 0.72rem;
+  color: var(--accent);
+}
+
+.tile-count {
+  flex-shrink: 0;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--input-bg);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.bonus-tile.active .tile-count {
+  background: var(--accent);
+  color: oklch(0.16 0.02 85);
+}
+
+.tile-minus {
+  flex: none;
+  width: 40px;
+  padding: 0;
+  border: none;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 1.2rem;
 }
 
 .bonus-section {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.6rem;
 }
 
 .bonus-section-title {
@@ -937,11 +1275,6 @@ function submit() {
 .bonus-label {
   font-size: 0.78rem;
   color: var(--text);
-}
-
-.bonus-label em {
-  color: var(--muted);
-  font-style: normal;
 }
 
 .stepper {
@@ -967,10 +1300,6 @@ function submit() {
   line-height: 1;
 }
 
-.stepper.gold button {
-  color: var(--accent);
-}
-
 .stepper button:disabled {
   opacity: 0.4;
   cursor: not-allowed;
@@ -981,21 +1310,6 @@ function submit() {
   text-align: center;
   font-weight: 700;
   color: var(--text);
-}
-
-.stepper.wide {
-  width: 100%;
-}
-
-.stepper.wide button {
-  width: 30px;
-  height: 34px;
-  font-size: 1.1rem;
-}
-
-.stepper.wide .stepper-value {
-  flex: 1;
-  font-size: 0.95rem;
 }
 
 .pascal-options {
@@ -1018,20 +1332,6 @@ function submit() {
   background: var(--accent);
   color: oklch(0.16 0.02 85);
   border-color: var(--accent);
-}
-
-.loot-add {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--accent);
-  font-size: 0.75rem;
-  padding: 0.3rem 0.5rem;
-  flex-shrink: 0;
-}
-
-.loot-add:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
 }
 
 .loot-inline {

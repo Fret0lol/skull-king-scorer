@@ -51,6 +51,11 @@ const playerTotals = computed(() =>
   )
 )
 
+const lastRoundScores = computed(() => {
+  const last = state.value.rounds[state.value.rounds.length - 1]
+  return last ? state.value.players.map((_, pi) => last[pi]?.score ?? 0) : []
+})
+
 const winners = computed(() => {
   if (state.value.phase !== 'finished') return { names: [], score: 0 }
   const totals = state.value.players.map((_, pi) =>
@@ -127,7 +132,7 @@ function newGame() {
 
 <template>
   <div class="app">
-    <div class="wordmark">
+    <div v-if="state.phase !== 'playing'" class="wordmark">
       <span class="wordmark-line"></span>
       <span class="wordmark-text">Skull King</span>
       <span class="wordmark-line"></span>
@@ -141,13 +146,6 @@ function newGame() {
 
     <div v-else-if="state.phase === 'playing'" class="playing-layout">
       <div class="main-col">
-        <button
-          type="button"
-          class="scores-toggle"
-          @click="showScores = true"
-        >
-          📊 Voir les scores
-        </button>
         <RoundEntry
           :players="state.players"
           :round="currentRoundCards"
@@ -155,11 +153,19 @@ function newGame() {
           :num-rounds="state.roundSequence.length"
           :use-pirate-powers="state.usePiratePowers"
           :totals="playerTotals"
+          :last-scores="lastRoundScores"
           :draft="state.draft"
           @update:draft="state.draft = $event"
           @submit="submitRound"
           @back="backToRound"
         />
+        <button
+          type="button"
+          class="scores-toggle"
+          @click="showScores = true"
+        >
+          📊 Voir les scores
+        </button>
       </div>
 
       <div
@@ -256,7 +262,7 @@ function newGame() {
 }
 
 .playing-layout {
-  padding: 1.25rem 1rem 0;
+  padding: 0.75rem 1rem 0;
 }
 
 .main-col {
@@ -273,7 +279,7 @@ function newGame() {
   font-weight: 600;
   font-size: 0.9rem;
   padding: 0.65rem 1rem;
-  margin-bottom: 1rem;
+  margin-bottom: 1.5rem;
 }
 
 .scores-overlay {

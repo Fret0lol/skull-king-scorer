@@ -23,7 +23,7 @@ const series = computed(() =>
       roundScores.push(score)
       values.push(running)
     })
-    return { name, slot: (pi % 8) + 1, values, roundScores }
+    return { name, slot: (pi % 8) + 1, dashed: pi >= 8, values, roundScores }
   })
 )
 
@@ -131,7 +131,11 @@ const tooltipStyle = computed(() => {
     <p class="chart-subtitle">Score cumulé par manche</p>
     <div class="legend">
       <div v-for="s in series" :key="s.name" class="legend-item">
-        <span class="legend-key" :style="{ background: `var(--series-${s.slot})` }"></span>
+        <span
+          class="legend-key"
+          :class="{ dashed: s.dashed }"
+          :style="{ background: `var(--series-${s.slot})` }"
+        ></span>
         {{ s.name }}
       </div>
     </div>
@@ -201,6 +205,7 @@ const tooltipStyle = computed(() => {
           :key="s.name"
           :d="linePath(s.values)"
           class="line"
+          :class="{ dashed: s.dashed }"
           :style="{ stroke: `var(--series-${s.slot})` }"
           fill="none"
         />
@@ -285,6 +290,16 @@ const tooltipStyle = computed(() => {
   height: 10px;
   border-radius: 50%;
   flex-shrink: 0;
+}
+
+.legend-key.dashed {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.line.dashed {
+  stroke-dasharray: 6 4;
 }
 
 .chart-wrap {

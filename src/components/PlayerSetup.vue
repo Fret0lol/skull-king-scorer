@@ -19,7 +19,7 @@ const error = ref('')
 const currentMode = computed(() => MODES[mode.value])
 
 function addPlayer() {
-  if (names.value.length < 8) names.value.push('')
+  names.value.push('')
 }
 
 function removePlayer(i) {
@@ -73,8 +73,8 @@ function start() {
       </div>
     </div>
 
-    <button class="secondary" :disabled="names.length >= 8" @click="addPlayer">
-      + Ajouter un joueur ({{ names.length }}/8)
+    <button class="secondary" @click="addPlayer">
+      + Ajouter un joueur ({{ names.length }})
     </button>
 
     <div class="mode-select">
